@@ -1,0 +1,51 @@
+name: AI Manzai Daily Post
+
+on:
+  schedule:
+    - cron: '0 2 * * 1-5'  # UTC 02:00 = JST 11:00, 平日のみ
+  workflow_dispatch:  # 手動実行も可能
+
+permissions:
+  contents: write  # 成長ログのコミット・プッシュ用
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install jq
+        run: sudo apt-get install -y jq
+
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run AI Manzai
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          WEBHOOK_HAKASE: ${{ secrets.WEBHOOK_HAKASE }}
+          WEBHOOK_KAI: ${{ secrets.WEBHOOK_KAI }}
+          WEBHOOK_MIO: ${{ secrets.WEBHOOK_MIO }}
+          WEBHOOK_TAKU: ${{ secrets.WEBHOOK_TAKU }}
+          WEBHOOK_2CH: ${{ secrets.WEBHOOK_2CH }}
+        run: |
+          claude -p "$(cat prompts/daily-post.md)" \
+            --allowedTools "Bash,Read,Write,Edit,WebFetch" \
+            --model claude-sonnet-4-6
+
+      - name: Push growth log changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add skills/ai-manzai/characters/*_growth.md
+          git diff --cached --quiet || git commit -m "update character growth logs $(TZ=Asia/Tokyo date +%Y-%m-%d)"
+          git diff --cached --quiet || git push
